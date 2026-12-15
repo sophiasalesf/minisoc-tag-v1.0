@@ -1,4 +1,4 @@
-// Teste dirigido: uma criptografia ECB de um bloco apos o reset inicial.
+// Teste dirigido de um bloco AES-128 apos reset, nos seis modos.
 // Instanciar somente no teste AES. Cada FIFO preserva a ordem da sua interface.
 class minisoc_aes_scoreboard extends uvm_scoreboard;
 
@@ -6,6 +6,10 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
 
   uvm_tlm_analysis_fifo #(spi_item) spi_fifo;
   uvm_tlm_analysis_fifo #(memory_data_item) mem_fifo;
+
+  // O teste informa a intencao. O modelo usa os dados observados no SPI.
+  bit [2:0] requested_mode;
+  bit requested_decrypt;
 
   function new(string name = "minisoc_aes_scoreboard",
                uvm_component parent = null);
@@ -20,6 +24,12 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     memory_data_item m;
     bit [127:0] key, input_block, expected;
     bit decrypt;
+    bit [2:0] mode;
+    bit [127:0] iv;
+    bit [63:0] counter;
+    bit [3:0] iv_seen;
+    bit [1:0] counter_seen;
+    string names [0:5] = '{"ECB", "CBC", "PCBC", "CFB", "OFB", "CTR"};
     logic [127:0] observed;
     bit [3:0] key_seen;
     bit [8:0] num_blocks;
@@ -31,7 +41,7 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
 
     while (spi_fifo.try_get(s)) begin
       if (s.nbits != 40) begin
-        `uvm_error("AES_SB", "Frame SPI incompleto no teste ECB")
+        `uvm_error("AES_SB", "Frame SPI incompleto no teste AES")
         return;
       end
 
@@ -56,21 +66,39 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
         key_seen[s.addr] = 1;
       end
 
+      if (!started && s.addr >= 6'h04 && s.addr <= 6'h07) begin
+        iv[127 - 32*s.addr[1:0] -: 32] = s.data;
+        iv_seen[s.addr[1:0]] = 1;
+      end
+
+      if (!started && (s.addr == 6'h08 || s.addr == 6'h09)) begin
+        counter[63 - 32*s.addr[0] -: 32] = s.data;
+        counter_seen[s.addr[0]] = 1;
+      end
+
       if (!started && s.addr == 6'h0A)
         num_blocks = s.data[8:0];
 
       // Identifica a operacao pelo registrador AES_CONTROL
       if (s.addr == 6'h0B && s.data[0]) begin
 
-        if (started || s.data[4:2] != 0 || num_blocks != 1 ||
+        mode = s.data[4:2];
+        decrypt = s.data[1];
+        if (mode != requested_mode || decrypt != requested_decrypt) begin
+          `uvm_error("AES_SB", "MODE ou DECRYPT diferente do solicitado pelo teste")
+          return;
+        end
+
+        if (started || mode > 5 || num_blocks != 1 ||
+            (mode != 0 && iv_seen != 4'hF) ||
+            (mode == 5 && counter_seen != 2'b11) ||
             key_seen != 4'hF || system_control[1:0] != 2'b11) begin
 
-          `uvm_error("AES_SB", "START repetido ou configuracao ECB invalida")
+          `uvm_error("AES_SB", "START repetido ou configuracao AES invalida")
           return;
 
         end
 
-        decrypt = s.data[1];
         started = 1;
 
       end
@@ -100,20 +128,23 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     end
 
     if (mem_fifo.used() != 0) begin
-      `uvm_error("AES_SB", "Acessos extras a memoria no teste ECB")
+      `uvm_error("AES_SB", "Acessos extras a memoria no teste AES")
       return;
     end
 
-    // Calcula o resultado esperado para ECB Encrypt ou Decrypt
-    c_aes_process(key, 128'b0, input_block, expected, 0, decrypt);
+    // O wrapper CTR recebe o IV ja combinado com o contador do MiniSoC.
+    if (mode == 5)
+      iv = iv ^ {64'b0, counter};
+
+    c_aes_process(key, iv, input_block, expected, mode, decrypt);
 
     // Compara a saida do DUT com o modelo de referencia
     if (observed !== expected) begin
 
       `uvm_error("AES_SB",
         $sformatf(
-          "FAIL ECB %s entrada=%032h esperado=%032h recebido=%032h",
-          decrypt ? "Decrypt" : "Encrypt",
+          "FAIL %s %s entrada=%032h esperado=%032h recebido=%032h",
+          names[mode], decrypt ? "Decrypt" : "Encrypt",
           input_block, expected, observed
         ))
 
@@ -122,8 +153,8 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
 
       `uvm_info("AES_SB",
         $sformatf(
-          "PASS ECB %s entrada=%032h esperado=%032h recebido=%032h",
-          decrypt ? "Decrypt" : "Encrypt",
+          "PASS %s %s entrada=%032h esperado=%032h recebido=%032h",
+          names[mode], decrypt ? "Decrypt" : "Encrypt",
           input_block, expected, observed
         ),
         UVM_LOW)

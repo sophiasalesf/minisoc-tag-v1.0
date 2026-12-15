@@ -24,7 +24,7 @@ class minisoc_aes_test extends uvm_test;
   task run_phase(uvm_phase phase);
 
     minisoc_aes_virtual_sequence virtual_seq;
-    string decrypt_arg;
+    string decrypt_arg, mode_arg;
 
     phase.raise_objection(this);
 
@@ -43,18 +43,28 @@ class minisoc_aes_test extends uvm_test;
     if (decrypt_arg != "0" && decrypt_arg != "1")
       `uvm_fatal("AES_TEST", "AES_DECRYPT deve ser 0 ou 1")
 
+    if (!$value$plusargs("AES_MODE=%s", mode_arg))
+      mode_arg = "0";
+
+    if (mode_arg.len() != 1 || mode_arg.getc(0) < 48 || mode_arg.getc(0) > 53)
+      `uvm_fatal("AES_TEST", "AES_MODE deve ser um digito de 0 a 5")
+
+    virtual_seq.mode = mode_arg.atoi();
     virtual_seq.decrypt = (decrypt_arg == "1");
 
+    env.aes_scoreboard.requested_mode = virtual_seq.mode;
+    env.aes_scoreboard.requested_decrypt = virtual_seq.decrypt;
+
     `uvm_info("AES_TEST",
-      $sformatf("Iniciando teste AES-128 ECB %s",
-                virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
+      $sformatf("Iniciando teste AES-128 modo=%0d %s",
+                virtual_seq.mode, virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
       UVM_LOW)
 
     virtual_seq.start(env.virtual_sequencer);
 
     `uvm_info("AES_TEST",
-      $sformatf("Cenario AES-128 ECB %s executado",
-                virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
+      $sformatf("Cenario AES-128 modo=%0d %s executado",
+                virtual_seq.mode, virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
       UVM_LOW)
 
     phase.drop_objection(this);

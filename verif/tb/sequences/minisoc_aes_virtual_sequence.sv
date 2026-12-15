@@ -12,15 +12,27 @@ class minisoc_aes_virtual_sequence
   // Seleciona criptografia ou descriptografia
   bit decrypt = 1'b0;
 
-  // Vetores de teste AES-128 ECB
+  // 0 ECB, 1 CBC, 2 PCBC, 3 CFB, 4 OFB, 5 CTR
+  bit [2:0] mode;
+  bit [127:0] iv = 128'hCCCCCCCCAAAAAAAAFFFFFFFFEEEEEEEE;
+  bit [63:0] counter = 64'h0123456789ABCDEF;
+
   bit [127:0] key =
     128'h000102030405060708090A0B0C0D0E0F;
 
   bit [127:0] plaintext =
     128'h00112233445566778899AABBCCDDEEFF;
 
-  bit [127:0] ciphertext =
-    128'h69C4E0D86A7B0430D8CDB78070B4C55A;
+  // Primeiro bloco de cada modo, calculado fora do DUT.
+  // CBC e PCBC coincidem no primeiro bloco, assim como CFB e OFB.
+  bit [127:0] ciphertext [0:5] = '{
+    128'h69C4E0D86A7B0430D8CDB78070B4C55A,
+    128'hF6217F61B2D50A6AE6791F8C384B1E07,
+    128'hF6217F61B2D50A6AE6791F8C384B1E07,
+    128'h79C571F93E6E91590576009881A3AB8E,
+    128'h79C571F93E6E91590576009881A3AB8E,
+    128'h7CD0C3B0EB1DF7A84BD8895AD8E33F56
+  };
 
   function new(string name = "minisoc_aes_virtual_sequence");
     super.new(name);
@@ -115,7 +127,7 @@ class minisoc_aes_virtual_sequence
     // Seleciona o bloco de entrada conforme a operacao
     mem_seq.write_enable = 1'b1;
     mem_seq.block_index = 0;
-    mem_seq.block_data = decrypt ? ciphertext : plaintext;
+    mem_seq.block_data = decrypt ? ciphertext[mode] : plaintext;
     mem_seq.start(p_sequencer.mem_seqr);
 
     `uvm_info("AES_SEQ",
@@ -126,6 +138,16 @@ class minisoc_aes_virtual_sequence
     // Configura a chave AES de 128 bits
     for (int i = 0; i < 4; i++)
       spi_write(i[5:0], key[127 - (i * 32) -: 32]);
+
+    if (mode != 0) begin
+      for (int i = 0; i < 4; i++)
+        spi_write(6'h04 + i[5:0], iv[127 - 32*i -: 32]);
+    end
+
+    if (mode == 5) begin
+      spi_write(6'h08, counter[63:32]);
+      spi_write(6'h09, counter[31:0]);
+    end
 
     // Configura um bloco
     spi_write(6'h0A, 32'h00000001);
@@ -138,11 +160,11 @@ class minisoc_aes_virtual_sequence
     // Transfere o controle da memoria para o AES
     spi_write(6'h0E, 32'h0000000F);
 
-    // AES_CONTROL: MODE=ECB, DECRYPT e START
-    spi_write(6'h0B, {30'b0, decrypt, 1'b1});
+    // AES_CONTROL: MODE, DECRYPT e START
+    spi_write(6'h0B, {27'b0, mode, decrypt, 1'b1});
 
     `uvm_info("AES_SEQ",
-      $sformatf("START AES ECB %s enviado",
+      $sformatf("START AES modo=%0d %s enviado", mode,
                 decrypt ? "Decrypt" : "Encrypt"),
       UVM_LOW)
 
