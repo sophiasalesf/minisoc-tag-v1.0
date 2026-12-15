@@ -31,4 +31,6 @@ package minisoc_tests_pkg;
 
   `include "minisoc_random_test.sv"
 
+  `include "minisoc_fsm_test.sv"
+
 endpackage : minisoc_tests_pkg

@@ -32,7 +32,8 @@ module top_tb;
     .busy(dut.aes_busy_sys),
     .done_flag(dut.aes_done_sys),
     .error_flag(dut.aes_error_sys),
-    .blocks_done(dut.aes_blocks_done_sys)
+    .blocks_done(dut.aes_blocks_done_sys),
+    .aes_state(dut.u_aes.state_q)
   );
 
   minisoc_top dut (
@@ -94,16 +95,12 @@ module top_tb;
   end
 
   initial begin
-    $dumpfile("minisoc_smoke.vcd");
-
-    $dumpvars(0,
-      clk_if.clk,
-      rst_if.rst_n,
-      spi_vif.sclk,
-      spi_vif.cs_n,
-      spi_vif.mosi,
-      spi_vif.miso
-    );
+    if ($test$plusargs("ONDAS")) begin
+      $dumpfile("captura.vcd");
+      $dumpvars(1, top_tb.dut);
+    end
   end
+
+  `include "top_assertions.sv"
 
 endmodule : top_tb

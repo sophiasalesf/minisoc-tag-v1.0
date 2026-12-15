@@ -16,7 +16,7 @@ class spi_monitor extends uvm_monitor;
   task run_phase(uvm_phase phase);
 
     bit [39:0] mosi_frame;
-    bit [39:0] miso_frame;
+    logic [39:0] miso_frame;
     int unsigned bit_count;
     spi_item item;
 

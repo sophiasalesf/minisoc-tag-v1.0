@@ -10,7 +10,7 @@ class spi_item extends uvm_sequence_item;
   rand bit [31:0] data;
 
   // Valor observado na linha MISO
-  bit [31:0] read_data;
+  logic [31:0] read_data;
 
   // Quantidade de bits efetivamente transmitidos no frame
   // Um frame SPI completo possui 40 bits

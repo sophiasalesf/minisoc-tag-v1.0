@@ -22,7 +22,7 @@ VCS := /Tools/synopsys/vcs/X-2025.06-SP2/bin/vcs
 UVM_PKG := $(UVM_HOME)/uvm_pkg.sv
 
 INCDIRS := \
-+incdir+$(UVM_HOME) \
++incdir+$(ROOT_DIR)/verif/tb +incdir+$(UVM_HOME) \
 +incdir+$(ROOT_DIR)/verif/tb/agents/clock_agent \
 +incdir+$(ROOT_DIR)/verif/tb/agents/reset_agent \
 +incdir+$(ROOT_DIR)/verif/tb/agents/spi_agent \

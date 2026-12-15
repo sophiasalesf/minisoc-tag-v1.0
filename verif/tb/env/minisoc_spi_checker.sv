@@ -75,6 +75,9 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
 
     // Verifica a resposta solicitada no frame anterior
     if (read_pending) begin
+      if ($isunknown(t.read_data))
+        `uvm_error("SPI_CHECK","X/Z na resposta MISO de uma leitura pendente")
+
 
       read_pending = 1'b0;
       read_count++;
