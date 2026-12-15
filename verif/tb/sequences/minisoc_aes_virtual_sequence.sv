@@ -10,6 +10,9 @@ class minisoc_aes_virtual_sequence
   minisoc_aes_memory_sequence mem_seq;
 
   // Seleciona criptografia ou descriptografia
+  // O teste dirigido mantem o payload vazio e a ordem original.
+  bit reuse_clock;
+  bit [127:0] payload[];
   bit decrypt = 1'b0;
 
   // 0 ECB, 1 CBC, 2 PCBC, 3 CFB, 4 OFB, 5 CTR
@@ -111,6 +114,10 @@ class minisoc_aes_virtual_sequence
   endtask
 
   virtual task body();
+    int order_idx[];
+    bit [31:0] status_before;
+    bit [5:0] key_addr;
+    int write_idx;
 
     // Cria as sequences dos quatro agentes
     clk_seq = clock_sequence::type_id::create("clk_seq");
@@ -122,14 +129,25 @@ class minisoc_aes_virtual_sequence
     mem_seq = minisoc_aes_memory_sequence::type_id::create("mem_seq");
 
     // Inicializa clock e reset
-    clk_seq.start(p_sequencer.clk_seqr);
+    if (!reuse_clock) clk_seq.start(p_sequencer.clk_seqr);
     rst_seq.start(p_sequencer.rst_seqr);
 
     // Preserva o vetor inicial e varia todos os bytes nos blocos seguintes.
     mem_seq.write_enable = 1'b1;
-    for (int b = 0; b < blocks; b++) begin
-      mem_seq.block_index = b[7:0];
-      mem_seq.block_data = (decrypt ? ciphertext[mode] : plaintext) ^ {16{b[7:0]}};
+    order_idx = new[blocks];
+    foreach (order_idx[i]) order_idx[i] = i;
+    if (payload.size() != 0) begin
+      if (payload.size() != blocks)
+        `uvm_fatal("AES_SEQ","Tamanho de payload invalido")
+      order_idx.shuffle();
+    end
+    foreach (order_idx[i]) begin
+      write_idx = order_idx[i];
+      mem_seq.block_index = write_idx[7:0];
+      if (payload.size() != 0)
+        mem_seq.block_data = payload[write_idx];
+      else
+        mem_seq.block_data = (decrypt ? ciphertext[mode] : plaintext) ^ {16{write_idx[7:0]}};
       mem_seq.start(p_sequencer.mem_seqr);
     end
 
@@ -153,6 +171,21 @@ class minisoc_aes_virtual_sequence
     spi_write(6'h0E, 32'h0000000E);
 
     wait_pll_locked();
+
+    if (payload.size() != 0) begin
+      // Le uma palavra da chave e confirma o modo antes do START.
+      key_addr = $urandom_range(3,0);
+      spi_read(key_addr, status_before);
+      if (status_before !== key[127-32*key_addr -: 32])
+        `uvm_fatal("T-RANDOM","Leitura de chave incorreta")
+      spi_write(6'h0B, {27'b0, mode, decrypt, 1'b0});
+      spi_read(6'h0B, status_before);
+      if (status_before !== {27'b0, mode, decrypt, 1'b0})
+        `uvm_fatal("T-RANDOM","AES_CONTROL incorreto")
+      spi_read(6'h0C, status_before);
+      if (status_before !== 0)
+        `uvm_fatal("T-RANDOM","AES_STATUS nao ocioso antes de START")
+    end
 
     // Transfere o controle da memoria para o AES
     spi_write(6'h0E, 32'h0000000F);

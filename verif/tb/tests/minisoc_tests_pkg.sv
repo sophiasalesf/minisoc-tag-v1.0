@@ -29,4 +29,6 @@ package minisoc_tests_pkg;
 
   `include "minisoc_rst_run_test.sv"
 
+  `include "minisoc_random_test.sv"
+
 endpackage : minisoc_tests_pkg

@@ -137,6 +137,9 @@ class minisoc_mem_own_test extends minisoc_smoke_test;
     select_owner(0);
     seq.step = 2;
     seq.start(env.mem_agt.sequencer);
+    `uvm_info("COV-06", $sformatf("Mestre x acesso externo = %0.2f%%",
+              owner_checker.owner_cg.get_inst_coverage()), UVM_LOW)
+
     if (owner_checker.checked_reads != 5 || owner_checker.read_count != 5 ||
         owner_checker.write_count != 3 || owner_checker.blocked_reads != 2 ||
         owner_checker.blocked_writes != 1) begin

@@ -1,4 +1,4 @@
-// Teste dirigido de 1 a 256 blocos AES-128 apos reset, nos seis modos.
+// Verificacao de 1 a 256 blocos AES-128 apos reset, nos seis modos.
 // Instanciar somente no teste AES. Cada FIFO preserva a ordem da sua interface.
 class minisoc_aes_scoreboard extends uvm_scoreboard;
 
@@ -8,6 +8,9 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
   uvm_tlm_analysis_fifo #(memory_data_item) mem_fifo;
 
   // O teste informa a intencao. O modelo usa os dados observados no SPI.
+  minisoc_aes_coverage cov;
+  int unsigned passed_ops;
+  bit shuffled_writes;
   bit [2:0] requested_mode;
   bit requested_decrypt;
   int unsigned requested_blocks = 1;
@@ -15,12 +18,23 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
   function new(string name = "minisoc_aes_scoreboard",
                uvm_component parent = null);
     super.new(name, parent);
+    cov = new();
     spi_fifo = new("spi_fifo", this);
     mem_fifo = new("mem_fifo", this);
   endfunction
 
-  // A sequencia termina antes desta fase. try_get nao bloqueia se faltar um item.
   function void check_phase(uvm_phase phase);
+    super.check_phase(phase);
+    if (passed_ops == 0)
+      check_operation();
+    else if (spi_fifo.used() || mem_fifo.used())
+      `uvm_error("AES_SB","Transacoes apos a ultima comparacao")
+  endfunction
+
+  // Uma chamada por operacao. O teste dirigido continua usando check_phase.
+  function void check_operation();
+    bit [1023:0] written;
+    bit configured;
     spi_item s;
     memory_data_item m;
     bit [127:0] key, input_block, expected;
@@ -41,8 +55,6 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     bit started, status_pending, completed;
     bit [5:0] pending_addr;
 
-    super.check_phase(phase);
-
     while (spi_fifo.try_get(s)) begin
       if (s.nbits != 40) begin
         `uvm_error("AES_SB", "Frame SPI incompleto no teste AES")
@@ -50,13 +62,18 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
       end
 
       // A resposta MISO pertence ao pedido do frame anterior.
+      if (status_pending && pending_addr == 6'h0C && !started &&
+          configured && s.read_data == 0)
+        cov.spi_cg.sample(mode, decrypt, 0);
       if (status_pending && pending_addr == 6'h0C && started) begin
         if (s.read_data[2]) begin
           `uvm_error("AES_SB", "AES_STATUS indicou ERROR")
           return;
         end
-        if (s.read_data[1] && !s.read_data[0] && s.read_data[11:3] == num_blocks)
+        if (s.read_data[1] && !s.read_data[0] && s.read_data[11:3] == num_blocks) begin
           completed = 1;
+          cov.spi_cg.sample(mode, decrypt, 1);
+        end
       end
       status_pending = s.rwb && s.addr != 6'h3F;
       pending_addr = s.addr;
@@ -82,6 +99,12 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
 
       if (!started && s.addr == 6'h0A)
         num_blocks = s.data[8:0];
+
+      if (s.addr == 6'h0B && !s.data[0] && !started) begin
+        mode = s.data[4:2];
+        decrypt = s.data[1];
+        configured = 1;
+      end
 
       // Identifica a operacao pelo registrador AES_CONTROL
       if (s.addr == 6'h0B && s.data[0]) begin
@@ -121,11 +144,14 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
         `uvm_error("AES_SB", $sformatf("Faltou escrita no endereco %0d", a))
         return;
       end
-      if (!m.wr_en || m.addr != a) begin
-        `uvm_error("AES_SB", $sformatf("Esperava escrita em %0d, addr=%0d wr=%b", a,m.addr,m.wr_en))
+      if (!m.wr_en || m.addr >= 4*num_blocks || written[m.addr] ||
+          (!shuffled_writes && m.addr != a)) begin
+        `uvm_error("AES_SB", $sformatf("Escrita invalida ou repetida no acesso %0d, addr=%0d wr=%b", a,m.addr,m.wr_en))
         return;
       end
-      inputs_by_block[a/4][127 - 32*(a%4) -: 32] = m.data;
+      written[m.addr] = 1;
+      inputs_by_block[m.addr/4][127 - 32*(m.addr%4) -: 32] = m.data;
+      cov.mem_cg.sample(m.wr_en, m.addr);
     end
 
     chain_value = iv;
@@ -140,10 +166,16 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
           `uvm_error("AES_SB", $sformatf("Esperava leitura em %0d, addr=%0d wr=%b", 4*b+w,m.addr,m.wr_en))
           return;
         end
+        if ($isunknown(m.read_data)) begin
+          `uvm_error("AES_SB","Valor desconhecido na leitura de memoria")
+          return;
+        end
+        cov.mem_cg.sample(m.wr_en, m.addr);
         observed[127 - 32*w -: 32] = m.read_data;
       end
 
       input_block = inputs_by_block[b];
+      cov.aes_cg.sample(mode, decrypt, num_blocks, cov.classify(key), cov.classify(input_block));
       model_iv = (mode == 5) ? (iv ^ {64'b0, counter}) : chain_value;
       c_aes_process(key, model_iv, input_block, expected, mode, decrypt);
 
@@ -175,6 +207,7 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     end
 
     if (failures == 0) begin
+      passed_ops++;
       `uvm_info("AES_SB", $sformatf(
         "PASS %s %s blocos=%0d", names[mode], decrypt ? "Decrypt" : "Encrypt",
         num_blocks), UVM_LOW)
