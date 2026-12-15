@@ -3,6 +3,18 @@ BUILD_DIR := $(ROOT_DIR)/build/minisoc_uvm
 
 UVM_TEST ?= minisoc_smoke_test
 
+# Modelo de referencia AES
+REFMOD_DIR := $(ROOT_DIR)/verif/tb/refmod/cpp
+CRYPTOPP_DIR := $(HOME)/cryptopp_local
+
+DPI_FILES := \
+	$(REFMOD_DIR)/aes_dpi_wrapper.cpp \
+	$(REFMOD_DIR)/aux_aes.cpp
+
+DPI_FLAGS := \
+	-CFLAGS "-std=c++11 -I$(CRYPTOPP_DIR)/include" \
+	-LDFLAGS "-Wl,--whole-archive $(CRYPTOPP_DIR)/lib/libcryptopp.a -Wl,--no-whole-archive -lstdc++ -pthread"
+
 UVM_HOME := /Tools/synopsys/vcs/X-2025.06-SP2/etc/uvm-1.2
 VLOGAN := /Tools/synopsys/vcs/X-2025.06-SP2/bin/vlogan
 VCS := /Tools/synopsys/vcs/X-2025.06-SP2/bin/vcs
@@ -57,8 +69,9 @@ compile: prepare
 .PHONY: elab
 
 elab: compile
-	cd $(BUILD_DIR) && $(VCS) $(VCS_FLAGS) top_tb -o simv_top_dut
-
+	cd $(BUILD_DIR) && $(VCS) $(VCS_FLAGS) top_tb \
+	$(DPI_FILES) $(DPI_FLAGS) -o simv_top_dut
+	
 .PHONY: run
 
 run: elab
