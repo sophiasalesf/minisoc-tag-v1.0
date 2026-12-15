@@ -9,9 +9,9 @@ class minisoc_spi_virtual_sequence
 
   virtual task body();
 
-    clock_sequence    clk_seq;
-    reset_sequence    rst_seq;
-    spi_sequence      spi_write_seq;
+    clock_sequence clk_seq;
+    reset_sequence rst_seq;
+    spi_sequence spi_write_seq;
     spi_read_sequence spi_read_seq;
 
     // Valores usados nos testes dos registradores SPI

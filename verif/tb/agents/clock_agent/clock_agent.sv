@@ -1,4 +1,3 @@
-
 class clock_agent extends uvm_agent;
 
   `uvm_component_utils(clock_agent)

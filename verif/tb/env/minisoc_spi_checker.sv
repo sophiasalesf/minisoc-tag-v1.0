@@ -49,9 +49,7 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
       read_pending = 1'b0;
       pending_addr = 6'b0;
 
-      `uvm_info("SPI_CHECK",
-                "Modelo dos registradores reiniciado apos reset",
-                UVM_LOW)
+      `uvm_info("SPI_CHECK", "Modelo dos registradores reiniciado apos reset", UVM_LOW)
 
     end
 
@@ -64,9 +62,7 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
     // Um frame incompleto nao representa comando valido
     if (t.nbits != 40) begin
 
-      `uvm_info("SPI_CHECK",
-                $sformatf("Frame incompleto ignorado: %0d bits", t.nbits),
-                UVM_LOW)
+      `uvm_info("SPI_CHECK", $sformatf("Frame incompleto ignorado: %0d bits", t.nbits), UVM_LOW)
 
       return;
 

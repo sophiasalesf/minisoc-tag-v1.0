@@ -6,6 +6,7 @@ class minisoc_env extends uvm_env;
   reset_agent rst_agent;
   spi_agent spi_agt;
   memory_data_agent mem_agt;
+
   minisoc_virtual_sequencer virtual_sequencer;
 
   minisoc_clock_checker clock_checker;
@@ -24,14 +25,12 @@ class minisoc_env extends uvm_env;
     rst_agent = reset_agent::type_id::create("rst_agent", this);
     spi_agt = spi_agent::type_id::create("spi_agt", this);
     mem_agt = memory_data_agent::type_id::create("mem_agt", this);
+
     virtual_sequencer = minisoc_virtual_sequencer::type_id::create("virtual_sequencer", this);
 
     clock_checker = minisoc_clock_checker::type_id::create("clock_checker", this);
-
     reset_checker = minisoc_reset_checker::type_id::create("reset_checker", this);
-
     spi_checker = minisoc_spi_checker::type_id::create("spi_checker", this);
-
     memory_checker = minisoc_memory_checker::type_id::create("memory_checker", this);
 
   endfunction
