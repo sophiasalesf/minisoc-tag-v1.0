@@ -3,8 +3,9 @@ class minisoc_memory_checker
 
   `uvm_component_utils(minisoc_memory_checker)
 
-  // Habilita a verificacao dos resultados pelo scoreboard AES
+  // O scoreboard verifica somente a faixa processada pelo AES.
   bit aes_enabled = 1'b0;
+  int unsigned aes_words = 4;
 
   bit [31:0] expected_data [0:1023];
   bit initialized [0:1023];
@@ -48,17 +49,13 @@ class minisoc_memory_checker
           ))
 
       end
-
-      // O AES sobrescreve as quatro palavras do primeiro bloco
-      else if (aes_enabled && t.addr < 10'd4) begin
-
+      else if (aes_enabled && t.addr < aes_words) begin
         `uvm_info("MEM_CHECK",
-          $sformatf("Leitura encaminhada ao scoreboard AES: addr=0x%03h data=0x%08h",
-                    t.addr, t.read_data),
-          UVM_LOW)
-
+          $sformatf("Leitura destinada ao scoreboard AES: addr=0x%03h data=0x%08h",
+                    t.addr, t.read_data), UVM_HIGH)
       end
       else if (t.read_data !== expected_data[t.addr]) begin
+
         `uvm_error("MEM_CHECK",
           $sformatf(
             "Mismatch addr=0x%03h esperado=0x%08h recebido=0x%08h",

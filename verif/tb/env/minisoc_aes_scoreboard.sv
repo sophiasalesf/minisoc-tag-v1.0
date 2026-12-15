@@ -1,4 +1,4 @@
-// Teste dirigido de um bloco AES-128 apos reset, nos seis modos.
+// Teste dirigido de 1 a 256 blocos AES-128 apos reset, nos seis modos.
 // Instanciar somente no teste AES. Cada FIFO preserva a ordem da sua interface.
 class minisoc_aes_scoreboard extends uvm_scoreboard;
 
@@ -10,6 +10,7 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
   // O teste informa a intencao. O modelo usa os dados observados no SPI.
   bit [2:0] requested_mode;
   bit requested_decrypt;
+  int unsigned requested_blocks = 1;
 
   function new(string name = "minisoc_aes_scoreboard",
                uvm_component parent = null);
@@ -23,6 +24,9 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     spi_item s;
     memory_data_item m;
     bit [127:0] key, input_block, expected;
+    bit [127:0] inputs_by_block [0:255];
+    bit [127:0] chain_value, model_iv;
+    int unsigned failures;
     bit decrypt;
     bit [2:0] mode;
     bit [127:0] iv;
@@ -51,7 +55,7 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
           `uvm_error("AES_SB", "AES_STATUS indicou ERROR")
           return;
         end
-        if (s.read_data[1] && !s.read_data[0] && s.read_data[11:3] == 9'd1)
+        if (s.read_data[1] && !s.read_data[0] && s.read_data[11:3] == num_blocks)
           completed = 1;
       end
       status_pending = s.rwb && s.addr != 6'h3F;
@@ -89,7 +93,8 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
           return;
         end
 
-        if (started || mode > 5 || num_blocks != 1 ||
+        if (started || mode > 5 || num_blocks != requested_blocks ||
+            num_blocks == 0 || num_blocks > 256 ||
             (mode != 0 && iv_seen != 4'hF) ||
             (mode == 5 && counter_seen != 2'b11) ||
             key_seen != 4'hF || system_control[1:0] != 2'b11) begin
@@ -106,25 +111,62 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
     end
 
     if (!started || !completed || system_control[0]) begin
-      `uvm_error("AES_SB", "Faltou START, conclusao de um bloco ou devolucao da RAM")
+      `uvm_error("AES_SB", "Faltou START, conclusao dos blocos ou devolucao da RAM")
       return;
     end
 
-    // O teste dirigido escreve 0..3 e depois le 0..3.
-    for (int i = 0; i < 8; i++) begin
+    // Cada bloco ocupa quatro palavras. Nao usar 10 bits para o total de 1024.
+    for (int a = 0; a < 4*num_blocks; a++) begin
       if (!mem_fifo.try_get(m)) begin
-        `uvm_error("AES_SB", $sformatf("Faltou acesso MEMORY DATA %0d de 8", i+1))
+        `uvm_error("AES_SB", $sformatf("Faltou escrita no endereco %0d", a))
         return;
       end
-      if (m.addr != (i % 4) || m.wr_en != (i < 4)) begin
-        `uvm_error("AES_SB", $sformatf("Acesso %0d inesperado: addr=%0d wr=%b",
-                                       i+1, m.addr, m.wr_en))
+      if (!m.wr_en || m.addr != a) begin
+        `uvm_error("AES_SB", $sformatf("Esperava escrita em %0d, addr=%0d wr=%b", a,m.addr,m.wr_en))
         return;
       end
-      if (m.wr_en)
-        input_block[127 - 32*m.addr -: 32] = m.data;
-      else
-        observed[127 - 32*m.addr -: 32] = m.read_data;
+      inputs_by_block[a/4][127 - 32*(a%4) -: 32] = m.data;
+    end
+
+    chain_value = iv;
+    failures = 0;
+    for (int b = 0; b < num_blocks; b++) begin
+      for (int w = 0; w < 4; w++) begin
+        if (!mem_fifo.try_get(m)) begin
+          `uvm_error("AES_SB", $sformatf("Faltou leitura no endereco %0d", 4*b+w))
+          return;
+        end
+        if (m.wr_en || m.addr != 4*b+w) begin
+          `uvm_error("AES_SB", $sformatf("Esperava leitura em %0d, addr=%0d wr=%b", 4*b+w,m.addr,m.wr_en))
+          return;
+        end
+        observed[127 - 32*w -: 32] = m.read_data;
+      end
+
+      input_block = inputs_by_block[b];
+      model_iv = (mode == 5) ? (iv ^ {64'b0, counter}) : chain_value;
+      c_aes_process(key, model_iv, input_block, expected, mode, decrypt);
+
+      if (observed !== expected) begin
+        failures++;
+        `uvm_error("AES_SB", $sformatf(
+          "FAIL %s %s bloco=%0d entrada=%032h esperado=%032h recebido=%032h",
+          names[mode], decrypt ? "Decrypt" : "Encrypt", b, input_block, expected, observed))
+      end
+      else if (b < 2 || b == num_blocks-1) begin
+        `uvm_info("AES_BLOCK", $sformatf(
+          "bloco=%0d entrada=%032h esperado=%032h recebido=%032h",
+          b, input_block, expected, observed), UVM_LOW)
+      end
+
+      // A realimentacao usa apenas o modelo e as entradas, nunca a saida do DUT.
+      case (mode)
+        1, 3: chain_value = decrypt ? input_block : expected; // CBC e CFB
+        2:    chain_value = input_block ^ expected;           // PCBC
+        4:    chain_value = input_block ^ expected;           // OFB: recupera o fluxo
+        5:    counter = counter + 64'd1;                      // CTR
+        default: chain_value = '0;                            // ECB
+      endcase
     end
 
     if (mem_fifo.used() != 0) begin
@@ -132,35 +174,11 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
       return;
     end
 
-    // O wrapper CTR recebe o IV ja combinado com o contador do MiniSoC.
-    if (mode == 5)
-      iv = iv ^ {64'b0, counter};
-
-    c_aes_process(key, iv, input_block, expected, mode, decrypt);
-
-    // Compara a saida do DUT com o modelo de referencia
-    if (observed !== expected) begin
-
-      `uvm_error("AES_SB",
-        $sformatf(
-          "FAIL %s %s entrada=%032h esperado=%032h recebido=%032h",
-          names[mode], decrypt ? "Decrypt" : "Encrypt",
-          input_block, expected, observed
-        ))
-
+    if (failures == 0) begin
+      `uvm_info("AES_SB", $sformatf(
+        "PASS %s %s blocos=%0d", names[mode], decrypt ? "Decrypt" : "Encrypt",
+        num_blocks), UVM_LOW)
     end
-    else begin
-
-      `uvm_info("AES_SB",
-        $sformatf(
-          "PASS %s %s entrada=%032h esperado=%032h recebido=%032h",
-          names[mode], decrypt ? "Decrypt" : "Encrypt",
-          input_block, expected, observed
-        ),
-        UVM_LOW)
-
-    end
-
   endfunction
 
 endclass : minisoc_aes_scoreboard

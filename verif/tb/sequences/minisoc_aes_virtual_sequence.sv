@@ -14,6 +14,7 @@ class minisoc_aes_virtual_sequence
 
   // 0 ECB, 1 CBC, 2 PCBC, 3 CFB, 4 OFB, 5 CTR
   bit [2:0] mode;
+  int unsigned blocks = 1;
   bit [127:0] iv = 128'hCCCCCCCCAAAAAAAAFFFFFFFFEEEEEEEE;
   bit [63:0] counter = 64'h0123456789ABCDEF;
 
@@ -92,7 +93,7 @@ class minisoc_aes_virtual_sequence
 
       if (status[1] && !status[0]) begin
 
-        if (status[11:3] != 9'd1)
+        if (status[11:3] != blocks)
           `uvm_fatal("AES_SEQ", "Quantidade de blocos incorreta")
 
         `uvm_info("AES_SEQ",
@@ -124,16 +125,13 @@ class minisoc_aes_virtual_sequence
     clk_seq.start(p_sequencer.clk_seqr);
     rst_seq.start(p_sequencer.rst_seqr);
 
-    // Seleciona o bloco de entrada conforme a operacao
+    // Preserva o vetor inicial e varia todos os bytes nos blocos seguintes.
     mem_seq.write_enable = 1'b1;
-    mem_seq.block_index = 0;
-    mem_seq.block_data = decrypt ? ciphertext[mode] : plaintext;
-    mem_seq.start(p_sequencer.mem_seqr);
-
-    `uvm_info("AES_SEQ",
-      $sformatf("Bloco de entrada escrito: %032h",
-                mem_seq.block_data),
-      UVM_LOW)
+    for (int b = 0; b < blocks; b++) begin
+      mem_seq.block_index = b[7:0];
+      mem_seq.block_data = (decrypt ? ciphertext[mode] : plaintext) ^ {16{b[7:0]}};
+      mem_seq.start(p_sequencer.mem_seqr);
+    end
 
     // Configura a chave AES de 128 bits
     for (int i = 0; i < 4; i++)
@@ -149,8 +147,7 @@ class minisoc_aes_virtual_sequence
       spi_write(6'h09, counter[31:0]);
     end
 
-    // Configura um bloco
-    spi_write(6'h0A, 32'h00000001);
+    spi_write(6'h0A, blocks);
 
     // Habilita o PLL com divisor /8
     spi_write(6'h0E, 32'h0000000E);
@@ -173,12 +170,14 @@ class minisoc_aes_virtual_sequence
     // Devolve a memoria para a interface externa
     spi_write(6'h0E, 32'h0000000E);
 
-    // Le o bloco processado
+    // A interface externa recuperou a memoria. Le todos os resultados.
     mem_seq.write_enable = 1'b0;
-    mem_seq.block_index = 0;
-    mem_seq.start(p_sequencer.mem_seqr);
+    for (int b = 0; b < blocks; b++) begin
+      mem_seq.block_index = b[7:0];
+      mem_seq.start(p_sequencer.mem_seqr);
+    end
 
-    `uvm_info("AES_SEQ", "Leitura do bloco concluida", UVM_LOW)
+    `uvm_info("AES_SEQ", $sformatf("Blocos lidos: %0d", blocks), UVM_LOW)
 
   endtask
 

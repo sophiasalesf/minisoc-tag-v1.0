@@ -24,7 +24,7 @@ class minisoc_aes_test extends uvm_test;
   task run_phase(uvm_phase phase);
 
     minisoc_aes_virtual_sequence virtual_seq;
-    string decrypt_arg, mode_arg;
+    string decrypt_arg, mode_arg, blocks_arg;
 
     phase.raise_objection(this);
 
@@ -48,6 +48,17 @@ class minisoc_aes_test extends uvm_test;
 
     if (mode_arg.len() != 1 || mode_arg.getc(0) < 48 || mode_arg.getc(0) > 53)
       `uvm_fatal("AES_TEST", "AES_MODE deve ser um digito de 0 a 5")
+
+    if (!$value$plusargs("AES_BLOCKS=%s", blocks_arg))
+      blocks_arg = "1";
+
+    virtual_seq.blocks = blocks_arg.atoi();
+    if (virtual_seq.blocks < 1 || virtual_seq.blocks > 256 ||
+        blocks_arg != $sformatf("%0d", virtual_seq.blocks))
+      `uvm_fatal("AES_TEST", "AES_BLOCKS deve ser inteiro de 1 a 256, sem zeros a esquerda")
+
+    env.aes_scoreboard.requested_blocks = virtual_seq.blocks;
+    env.memory_checker.aes_words = 4 * virtual_seq.blocks;
 
     virtual_seq.mode = mode_arg.atoi();
     virtual_seq.decrypt = (decrypt_arg == "1");
