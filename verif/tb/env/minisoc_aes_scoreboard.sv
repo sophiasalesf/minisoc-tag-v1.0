@@ -18,7 +18,8 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
   function void check_phase(uvm_phase phase);
     spi_item s;
     memory_data_item m;
-    bit [127:0] key, plaintext, expected;
+    bit [127:0] key, input_block, expected;
+    bit decrypt;
     logic [127:0] observed;
     bit [3:0] key_seen;
     bit [8:0] num_blocks;
@@ -58,14 +59,22 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
       if (!started && s.addr == 6'h0A)
         num_blocks = s.data[8:0];
 
+      // Identifica a operacao pelo registrador AES_CONTROL
       if (s.addr == 6'h0B && s.data[0]) begin
-        if (started || s.data[4:1] != 0 || num_blocks != 1 ||
+
+        if (started || s.data[4:2] != 0 || num_blocks != 1 ||
             key_seen != 4'hF || system_control[1:0] != 2'b11) begin
+
           `uvm_error("AES_SB", "START repetido ou configuracao ECB invalida")
           return;
+
         end
+
+        decrypt = s.data[1];
         started = 1;
+
       end
+
     end
 
     if (!started || !completed || system_control[0]) begin
@@ -85,7 +94,7 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
         return;
       end
       if (m.wr_en)
-        plaintext[127 - 32*m.addr -: 32] = m.data;
+        input_block[127 - 32*m.addr -: 32] = m.data;
       else
         observed[127 - 32*m.addr -: 32] = m.read_data;
     end
@@ -95,17 +104,32 @@ class minisoc_aes_scoreboard extends uvm_scoreboard;
       return;
     end
 
-    // Modo 0 = ECB. Operacao 0 = criptografia. ECB nao usa IV.
-    c_aes_process(key, 128'b0, plaintext, expected, 0, 0);
+    // Calcula o resultado esperado para ECB Encrypt ou Decrypt
+    c_aes_process(key, 128'b0, input_block, expected, 0, decrypt);
 
+    // Compara a saida do DUT com o modelo de referencia
     if (observed !== expected) begin
-      `uvm_error("AES_SB", $sformatf("ECB esperado=%032h recebido=%032h",
-                                     expected, observed))
+
+      `uvm_error("AES_SB",
+        $sformatf(
+          "FAIL ECB %s entrada=%032h esperado=%032h recebido=%032h",
+          decrypt ? "Decrypt" : "Encrypt",
+          input_block, expected, observed
+        ))
+
     end
     else begin
-      `uvm_info("AES_SB", $sformatf("PASS ECB entrada=%032h esperado=%032h recebido=%032h",
-                                    plaintext, expected, observed), UVM_LOW)
+
+      `uvm_info("AES_SB",
+        $sformatf(
+          "PASS ECB %s entrada=%032h esperado=%032h recebido=%032h",
+          decrypt ? "Decrypt" : "Encrypt",
+          input_block, expected, observed
+        ),
+        UVM_LOW)
+
     end
+
   endfunction
 
 endclass : minisoc_aes_scoreboard

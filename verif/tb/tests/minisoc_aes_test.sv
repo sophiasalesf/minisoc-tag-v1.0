@@ -24,6 +24,7 @@ class minisoc_aes_test extends uvm_test;
   task run_phase(uvm_phase phase);
 
     minisoc_aes_virtual_sequence virtual_seq;
+    string decrypt_arg;
 
     phase.raise_objection(this);
 
@@ -34,15 +35,27 @@ class minisoc_aes_test extends uvm_test;
       "virtual_seq"
     );
 
+    // Seleciona a operacao pelo terminal
+    if (!$value$plusargs("AES_DECRYPT=%s", decrypt_arg))
+      decrypt_arg = "0";
+
+    // Valida o parametro recebido
+    if (decrypt_arg != "0" && decrypt_arg != "1")
+      `uvm_fatal("AES_TEST", "AES_DECRYPT deve ser 0 ou 1")
+
+    virtual_seq.decrypt = (decrypt_arg == "1");
+
     `uvm_info("AES_TEST",
-              "Iniciando teste AES-128 ECB Encrypt",
-              UVM_LOW)
+      $sformatf("Iniciando teste AES-128 ECB %s",
+                virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
+      UVM_LOW)
 
     virtual_seq.start(env.virtual_sequencer);
 
     `uvm_info("AES_TEST",
-              "Cenario AES-128 ECB executado",
-              UVM_LOW)
+      $sformatf("Cenario AES-128 ECB %s executado",
+                virtual_seq.decrypt ? "Decrypt" : "Encrypt"),
+      UVM_LOW)
 
     phase.drop_objection(this);
 

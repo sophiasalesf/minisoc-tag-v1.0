@@ -9,12 +9,18 @@ class minisoc_aes_virtual_sequence
   spi_read_sequence spi_read_seq;
   minisoc_aes_memory_sequence mem_seq;
 
-  // Vetor de teste AES-128 ECB
+  // Seleciona criptografia ou descriptografia
+  bit decrypt = 1'b0;
+
+  // Vetores de teste AES-128 ECB
   bit [127:0] key =
     128'h000102030405060708090A0B0C0D0E0F;
 
   bit [127:0] plaintext =
     128'h00112233445566778899AABBCCDDEEFF;
+
+  bit [127:0] ciphertext =
+    128'h69C4E0D86A7B0430D8CDB78070B4C55A;
 
   function new(string name = "minisoc_aes_virtual_sequence");
     super.new(name);
@@ -106,13 +112,16 @@ class minisoc_aes_virtual_sequence
     clk_seq.start(p_sequencer.clk_seqr);
     rst_seq.start(p_sequencer.rst_seqr);
 
-    // Escreve o bloco de entrada na memoria
+    // Seleciona o bloco de entrada conforme a operacao
     mem_seq.write_enable = 1'b1;
     mem_seq.block_index = 0;
-    mem_seq.block_data = plaintext;
+    mem_seq.block_data = decrypt ? ciphertext : plaintext;
     mem_seq.start(p_sequencer.mem_seqr);
 
-    `uvm_info("AES_SEQ", "Plaintext escrito na memoria", UVM_LOW)
+    `uvm_info("AES_SEQ",
+      $sformatf("Bloco de entrada escrito: %032h",
+                mem_seq.block_data),
+      UVM_LOW)
 
     // Configura a chave AES de 128 bits
     for (int i = 0; i < 4; i++)
@@ -129,10 +138,13 @@ class minisoc_aes_virtual_sequence
     // Transfere o controle da memoria para o AES
     spi_write(6'h0E, 32'h0000000F);
 
-    // Inicia a criptografia ECB
-    spi_write(6'h0B, 32'h00000001);
+    // AES_CONTROL: MODE=ECB, DECRYPT e START
+    spi_write(6'h0B, {30'b0, decrypt, 1'b1});
 
-    `uvm_info("AES_SEQ", "START AES ECB enviado", UVM_LOW)
+    `uvm_info("AES_SEQ",
+      $sformatf("START AES ECB %s enviado",
+                decrypt ? "Decrypt" : "Encrypt"),
+      UVM_LOW)
 
     wait_aes_done();
 
