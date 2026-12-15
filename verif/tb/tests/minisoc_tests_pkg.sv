@@ -19,5 +19,6 @@ package minisoc_tests_pkg;
   `include "minisoc_spi_test.sv"
   `include "minisoc_memory_test.sv"
   `include "minisoc_aes_test.sv"
-
+  `include "minisoc_mem_own_test.sv"
+  
 endpackage : minisoc_tests_pkg
