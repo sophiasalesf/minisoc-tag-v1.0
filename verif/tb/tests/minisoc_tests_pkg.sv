@@ -1,5 +1,7 @@
 `include "minisoc_pll_if.sv"
 
+`include "minisoc_rst_if.sv"
+
 package minisoc_tests_pkg;
 
   import uvm_pkg::*;
@@ -24,5 +26,7 @@ package minisoc_tests_pkg;
   `include "minisoc_mem_own_test.sv"
   
   `include "minisoc_pll_test.sv"
+
+  `include "minisoc_rst_run_test.sv"
 
 endpackage : minisoc_tests_pkg
