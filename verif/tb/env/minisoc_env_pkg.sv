@@ -22,6 +22,7 @@ package minisoc_env_pkg;
   `include "minisoc_reset_checker.sv"
   `include "minisoc_spi_checker.sv"
   `include "minisoc_memory_checker.sv"
+  `include "minisoc_aes_scoreboard.sv"
 
   `include "minisoc_virtual_sequencer.sv"
   `include "minisoc_env.sv"

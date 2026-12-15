@@ -12,9 +12,12 @@ package minisoc_tests_pkg;
   `include "minisoc_virtual_base_sequence.sv"
   `include "minisoc_spi_virtual_sequence.sv"
   `include "minisoc_memory_sequence.sv"
+  `include "minisoc_aes_memory_sequence.sv"
+  `include "minisoc_aes_virtual_sequence.sv"
 
   `include "minisoc_smoke_test.sv"
   `include "minisoc_spi_test.sv"
   `include "minisoc_memory_test.sv"
+  `include "minisoc_aes_test.sv"
 
 endpackage : minisoc_tests_pkg

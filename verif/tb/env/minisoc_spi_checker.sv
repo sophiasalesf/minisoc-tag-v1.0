@@ -4,6 +4,9 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
 
   `uvm_component_utils(minisoc_spi_checker)
 
+  // Indica que o teste executa operacoes AES
+  bit aes_enabled = 1'b0;
+
   // Entrada para receber eventos do monitor de RESET
   uvm_analysis_imp_reset #(reset_item, minisoc_spi_checker) reset_export;
 
@@ -99,7 +102,15 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
       else
         expected_read = expected_data[pending_addr];
 
-      if (t.read_data === expected_read)
+      // Durante o teste AES, o status e verificado pelo scoreboard
+      if (aes_enabled && pending_addr == 6'h0C) begin
+
+        `uvm_info("SPI_CHECK",
+          $sformatf("AES_STATUS observado: 0x%08h", t.read_data),
+          UVM_LOW)
+
+      end
+      else if (t.read_data === expected_read)
         `uvm_info("SPI_CHECK",
                   $sformatf(
                     "Leitura do endereco 0x%02h correta: 0x%08h",
