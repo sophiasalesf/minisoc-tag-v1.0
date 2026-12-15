@@ -14,6 +14,15 @@ module top_tb;
 
   memory_data_if mem_vif();
 
+  // Sinais internos ligados apenas para observacao do PLL.
+  minisoc_pll_if pll_obs (
+    .ref_clk(clk_if.clk),
+    .sys_clk(dut.sys_clk),
+    .locked(dut.pll_locked),
+    .enabled(dut.spi_cfg_pll_enable),
+    .div_sel(dut.spi_cfg_pll_div_sel)
+  );
+
   minisoc_top dut (
     .clk (clk_if.clk),
     .rst_n (rst_if.rst_n),
@@ -58,6 +67,10 @@ module top_tb;
       "uvm_test_top.env.mem_agt",
       "vif",
       mem_vif
+    );
+
+    uvm_config_db #(virtual minisoc_pll_if)::set(
+      null, "uvm_test_top", "pll_vif", pll_obs
     );
 
     run_test();
