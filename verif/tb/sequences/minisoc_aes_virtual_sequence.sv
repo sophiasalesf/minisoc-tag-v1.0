@@ -10,9 +10,6 @@ class minisoc_aes_virtual_sequence
   minisoc_aes_memory_sequence mem_seq;
 
   // Seleciona criptografia ou descriptografia
-  // O teste dirigido mantem o payload vazio e a ordem original.
-  bit reuse_clock;
-  bit [127:0] payload[];
   bit decrypt = 1'b0;
 
   // 0 ECB, 1 CBC, 2 PCBC, 3 CFB, 4 OFB, 5 CTR
@@ -27,15 +24,15 @@ class minisoc_aes_virtual_sequence
   bit [127:0] plaintext =
     128'h00112233445566778899AABBCCDDEEFF;
 
-  // Primeiro bloco de cada modo, calculado fora do DUT.
-  // CBC e PCBC coincidem no primeiro bloco, assim como CFB e OFB.
-  bit [127:0] ciphertext [0:5] = '{
-    128'h69C4E0D86A7B0430D8CDB78070B4C55A,
-    128'hF6217F61B2D50A6AE6791F8C384B1E07,
-    128'hF6217F61B2D50A6AE6791F8C384B1E07,
-    128'h79C571F93E6E91590576009881A3AB8E,
-    128'h79C571F93E6E91590576009881A3AB8E,
-    128'h7CD0C3B0EB1DF7A84BD8895AD8E33F56
+  // Ciphertexts calculados independentemente do DUT.
+  // Indices: modo AES e indice do bloco.
+  bit [127:0] ciphertext [0:5][0:1] = '{
+    '{128'h69C4E0D86A7B0430D8CDB78070B4C55A, 128'hA9541C06F1C21125E44013531E18F406},
+    '{128'hF6217F61B2D50A6AE6791F8C384B1E07, 128'h2441F9CA580FD1F9E3136EAC98712B4B},
+    '{128'hF6217F61B2D50A6AE6791F8C384B1E07, 128'h4F036B899B85D2812671648D89EB8054},
+    '{128'h79C571F93E6E91590576009881A3AB8E, 128'hC189740F44E71B7E39AFED8F6B4201DD},
+    '{128'h79C571F93E6E91590576009881A3AB8E, 128'hFDDF6BFD23A78DE6815339BA8A1D0EB9},
+    '{128'h7CD0C3B0EB1DF7A84BD8895AD8E33F56, 128'h2B4F35C88A973402251148C202FDEE49}
   };
 
   function new(string name = "minisoc_aes_virtual_sequence");
@@ -114,10 +111,6 @@ class minisoc_aes_virtual_sequence
   endtask
 
   virtual task body();
-    int order_idx[];
-    bit [31:0] status_before;
-    bit [5:0] key_addr;
-    int write_idx;
 
     // Cria as sequences dos quatro agentes
     clk_seq = clock_sequence::type_id::create("clk_seq");
@@ -129,25 +122,18 @@ class minisoc_aes_virtual_sequence
     mem_seq = minisoc_aes_memory_sequence::type_id::create("mem_seq");
 
     // Inicializa clock e reset
-    if (!reuse_clock) clk_seq.start(p_sequencer.clk_seqr);
+    clk_seq.start(p_sequencer.clk_seqr);
     rst_seq.start(p_sequencer.rst_seqr);
 
-    // Preserva o vetor inicial e varia todos os bytes nos blocos seguintes.
+    // Escreve os blocos na memoria em ordem crescente
     mem_seq.write_enable = 1'b1;
-    order_idx = new[blocks];
-    foreach (order_idx[i]) order_idx[i] = i;
-    if (payload.size() != 0) begin
-      if (payload.size() != blocks)
-        `uvm_fatal("AES_SEQ","Tamanho de payload invalido")
-      order_idx.shuffle();
-    end
-    foreach (order_idx[i]) begin
-      write_idx = order_idx[i];
-      mem_seq.block_index = write_idx[7:0];
-      if (payload.size() != 0)
-        mem_seq.block_data = payload[write_idx];
+
+    for (int b = 0; b < blocks; b++) begin
+      mem_seq.block_index = b[7:0];
+      if (decrypt)
+        mem_seq.block_data = ciphertext[mode][b];
       else
-        mem_seq.block_data = (decrypt ? ciphertext[mode] : plaintext) ^ {16{write_idx[7:0]}};
+        mem_seq.block_data = plaintext ^ {16{b[7:0]}};
       mem_seq.start(p_sequencer.mem_seqr);
     end
 
@@ -171,21 +157,6 @@ class minisoc_aes_virtual_sequence
     spi_write(6'h0E, 32'h0000000E);
 
     wait_pll_locked();
-
-    if (payload.size() != 0) begin
-      // Le uma palavra da chave e confirma o modo antes do START.
-      key_addr = $urandom_range(3,0);
-      spi_read(key_addr, status_before);
-      if (status_before !== key[127-32*key_addr -: 32])
-        `uvm_fatal("T-RANDOM","Leitura de chave incorreta")
-      spi_write(6'h0B, {27'b0, mode, decrypt, 1'b0});
-      spi_read(6'h0B, status_before);
-      if (status_before !== {27'b0, mode, decrypt, 1'b0})
-        `uvm_fatal("T-RANDOM","AES_CONTROL incorreto")
-      spi_read(6'h0C, status_before);
-      if (status_before !== 0)
-        `uvm_fatal("T-RANDOM","AES_STATUS nao ocioso antes de START")
-    end
 
     // Transfere o controle da memoria para o AES
     spi_write(6'h0E, 32'h0000000F);

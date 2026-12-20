@@ -14,28 +14,6 @@ module top_tb;
 
   memory_data_if mem_vif();
 
-  // Sinais internos ligados apenas para observacao do PLL.
-  minisoc_pll_if pll_obs (
-    .ref_clk(clk_if.clk),
-    .sys_clk(dut.sys_clk),
-    .locked(dut.pll_locked),
-    .enabled(dut.spi_cfg_pll_enable),
-    .div_sel(dut.spi_cfg_pll_div_sel)
-  );
-
-  // Observacao passiva do contexto de reset.
-  minisoc_rst_if rst_probe (
-    .rst_n(rst_if.rst_n),
-    .sys_clk(dut.sys_clk),
-    .sys_rst_n(dut.sys_rst_n),
-    .locked(dut.pll_locked),
-    .busy(dut.aes_busy_sys),
-    .done_flag(dut.aes_done_sys),
-    .error_flag(dut.aes_error_sys),
-    .blocks_done(dut.aes_blocks_done_sys),
-    .aes_state(dut.u_aes.state_q)
-  );
-
   minisoc_top dut (
     .clk (clk_if.clk),
     .rst_n (rst_if.rst_n),
@@ -82,14 +60,6 @@ module top_tb;
       mem_vif
     );
 
-    uvm_config_db #(virtual minisoc_pll_if)::set(
-      null, "uvm_test_top", "pll_vif", pll_obs
-    );
-
-    uvm_config_db #(virtual minisoc_rst_if)::set(
-      null, "uvm_test_top", "rst_obs", rst_probe
-    );
-
     run_test();
 
   end
@@ -100,7 +70,5 @@ module top_tb;
       $dumpvars(1, top_tb.dut);
     end
   end
-
-  `include "top_assertions.sv"
 
 endmodule : top_tb

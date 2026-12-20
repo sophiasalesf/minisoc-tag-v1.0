@@ -105,7 +105,7 @@ class minisoc_spi_checker extends uvm_subscriber #(spi_item);
       else
         expected_read = expected_data[pending_addr];
 
-      // Durante o teste AES, o status e verificado pelo scoreboard
+      // Durante o teste AES, a sequence acompanha o status da operacao
       if (aes_enabled && pending_addr == 6'h0C) begin
 
         `uvm_info("SPI_CHECK",

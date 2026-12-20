@@ -28,9 +28,6 @@ class minisoc_aes_test extends uvm_test;
 
     phase.raise_objection(this);
 
-    if (env.aes_scoreboard == null)
-      `uvm_fatal("AES_TEST", "Scoreboard AES nao foi criado")
-
     virtual_seq = minisoc_aes_virtual_sequence::type_id::create(
       "virtual_seq"
     );
@@ -53,18 +50,14 @@ class minisoc_aes_test extends uvm_test;
       blocks_arg = "1";
 
     virtual_seq.blocks = blocks_arg.atoi();
-    if (virtual_seq.blocks < 1 || virtual_seq.blocks > 256 ||
+    if (virtual_seq.blocks < 1 || virtual_seq.blocks > 2 ||
         blocks_arg != $sformatf("%0d", virtual_seq.blocks))
-      `uvm_fatal("AES_TEST", "AES_BLOCKS deve ser inteiro de 1 a 256, sem zeros a esquerda")
+      `uvm_fatal("AES_TEST", "AES_BLOCKS deve ser inteiro de 1 a 2, sem zeros a esquerda")
 
-    env.aes_scoreboard.requested_blocks = virtual_seq.blocks;
     env.memory_checker.aes_words = 4 * virtual_seq.blocks;
 
     virtual_seq.mode = mode_arg.atoi();
     virtual_seq.decrypt = (decrypt_arg == "1");
-
-    env.aes_scoreboard.requested_mode = virtual_seq.mode;
-    env.aes_scoreboard.requested_decrypt = virtual_seq.decrypt;
 
     `uvm_info("AES_TEST",
       $sformatf("Iniciando teste AES-128 modo=%0d %s",

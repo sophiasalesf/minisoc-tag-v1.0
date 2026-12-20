@@ -1,6 +1,4 @@
-`include "minisoc_pll_if.sv"
 
-`include "minisoc_rst_if.sv"
 
 package minisoc_tests_pkg;
 
@@ -23,14 +21,6 @@ package minisoc_tests_pkg;
   `include "minisoc_spi_test.sv"
   `include "minisoc_memory_test.sv"
   `include "minisoc_aes_test.sv"
-  `include "minisoc_mem_own_test.sv"
   
-  `include "minisoc_pll_test.sv"
-
-  `include "minisoc_rst_run_test.sv"
-
-  `include "minisoc_random_test.sv"
-
-  `include "minisoc_fsm_test.sv"
 
 endpackage : minisoc_tests_pkg

@@ -13,9 +13,7 @@ class minisoc_env extends uvm_env;
   minisoc_reset_checker reset_checker;
   minisoc_spi_checker spi_checker;
   minisoc_memory_checker memory_checker;
-
-  // Scoreboard para verificacao integrada do AES
-  minisoc_aes_scoreboard aes_scoreboard;
+  aes_refmod refmod;
 
   bit aes_enabled = 1'b0;
 
@@ -50,12 +48,8 @@ class minisoc_env extends uvm_env;
     spi_checker.aes_enabled = aes_enabled;
     memory_checker.aes_enabled = aes_enabled;
 
-    // Cria o scoreboard apenas nos testes AES
-    if (aes_enabled) begin
-      aes_scoreboard = minisoc_aes_scoreboard::type_id::create(
-        "aes_scoreboard", this
-      );
-    end
+    if (aes_enabled)
+      refmod = aes_refmod::type_id::create("refmod", this);
 
   endfunction
 
@@ -68,23 +62,16 @@ class minisoc_env extends uvm_env;
     spi_agt.monitor.ap.connect(spi_checker.analysis_export);
     mem_agt.monitor.ap.connect(memory_checker.analysis_export);
 
+    // Envia transacoes observadas ao modelo de referencia
+    if (aes_enabled) begin
+      spi_agt.monitor.ap.connect(refmod.spi_fifo.analysis_export);
+      mem_agt.monitor.ap.connect(refmod.mem_fifo.analysis_export);
+    end
+
     // Envia eventos de reset tambem para o checker SPI
     rst_agent.monitor.ap.connect(spi_checker.reset_export);
 
     reset_checker.vif = rst_agent.vif;
-
-    // Conecta os monitores as FIFOs do scoreboard AES
-    if (aes_enabled) begin
-
-      spi_agt.monitor.ap.connect(
-        aes_scoreboard.spi_fifo.analysis_export
-      );
-
-      mem_agt.monitor.ap.connect(
-        aes_scoreboard.mem_fifo.analysis_export
-      );
-
-    end
 
     virtual_sequencer.clk_seqr = clk_agent.sequencer;
     virtual_sequencer.rst_seqr = rst_agent.sequencer;
